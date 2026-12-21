@@ -99,8 +99,9 @@ jobs:
           cp "$WORK/DEBIAN/control" "$WORK/ctl/control"
           cp "$WORK/DEBIAN/postinst" "$WORK/ctl/postinst"
           cp "$WORK/DEBIAN/postrm" "$WORK/ctl/postrm"
-          ( cd "$WORK/ctl" && tar -czf "$DEBROOT/control.tar.gz" ./control ./postinst ./postrm )
-          ( cd "$WORK" && tar -czf "$DEBROOT/data.tar.gz" --exclude=DEBIAN --exclude=ctl . )
+          # canonical paths, no ./ prefix (matches dpkg-deb output)
+          tar -czf "$DEBROOT/control.tar.gz" -C "$WORK/ctl" control postinst postrm
+          tar -czf "$DEBROOT/data.tar.gz" -C "$WORK" Library
           python3 "Scripts/makedeb.py" "$DEBROOT/$PKG" "$DEBROOT/control.tar.gz" "$DEBROOT/data.tar.gz"
           echo "=== deb built ==="
           ls -la "$DEBROOT/$PKG"
