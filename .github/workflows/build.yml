@@ -85,6 +85,7 @@ jobs:
           set -euo pipefail
           PKG="${PACKAGE_ID}_${VERSION}_iphoneos-arm64e.deb"
           WORK=$(mktemp -d)
+          DEBROOT=$(pwd)
           mkdir -p "$WORK/DEBIAN" \
                    "$WORK/Library/MobileSubstrate/DynamicLibraries"
           printf 'Package: %s\nName: %s\nVersion: %s\nArchitecture: iphoneos-arm64e\nDepends: mobilesubstrate, ellekit\nMaintainer: wacljcr\nDescription: calculator pro tweak\nInstalled-Size: 128\nSection: Tweaks\n' \
@@ -98,13 +99,12 @@ jobs:
           cp "$WORK/DEBIAN/control" "$WORK/ctl/control"
           cp "$WORK/DEBIAN/postinst" "$WORK/ctl/postinst"
           cp "$WORK/DEBIAN/postrm" "$WORK/ctl/postrm"
-          ( cd "$WORK/ctl" && tar -czf ../../control.tar.gz ./control ./postinst ./postrm )
-          ( cd "$WORK" && tar -czf ../data.tar.gz --exclude=DEBIAN --exclude=ctl . )
-          cd -
+          ( cd "$WORK/ctl" && tar -czf "$DEBROOT/control.tar.gz" ./control ./postinst ./postrm )
+          ( cd "$WORK" && tar -czf "$DEBROOT/data.tar.gz" --exclude=DEBIAN --exclude=ctl . )
           mkdir -p debout
           printf '2.0\n' > debout/debian-binary
-          cp control.tar.gz debout/
-          cp data.tar.gz debout/
+          cp "$DEBROOT/control.tar.gz" debout/
+          cp "$DEBROOT/data.tar.gz" debout/
           ( cd debout && ar rcs "../$PKG" debian-binary control.tar.gz data.tar.gz )
           echo "=== deb built ==="
           ls -la "$PKG"
