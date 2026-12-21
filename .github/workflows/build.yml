@@ -80,7 +80,7 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib"
           echo "signed both slices"
 
-      - name: Package deb
+      - name: Package deb (python ar, literal member names)
         run: |
           set -euo pipefail
           PKG="${PACKAGE_ID}_${VERSION}_iphoneos-arm64e.deb"
@@ -88,7 +88,7 @@ jobs:
           DEBROOT=$(pwd)
           mkdir -p "$WORK/DEBIAN" \
                    "$WORK/Library/MobileSubstrate/DynamicLibraries"
-          printf 'Package: %s\nName: %s\nVersion: %s\nArchitecture: iphoneos-arm64e\nDepends: mobilesubstrate, ellekit\nMaintainer: wacljcr\nDescription: calculator pro tweak\nInstalled-Size: 128\nSection: Tweaks\n' \
+          printf 'Package: %s\nName: %s\nVersion: %s\nArchitecture: iphoneos-arm64e\nDepends: mobilesubstrate (>= 0.9.5000), ellekit\nMaintainer: wacljcr\nDescription: calculator pro tweak\nInstalled-Size: 128\nSection: Tweaks\n' \
             "$PACKAGE_ID" "$TWEAK_NAME" "$VERSION" > "$WORK/DEBIAN/control"
           cp "${TWEAK_NAME}.dylib" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.dylib"
           cp "${TWEAK_NAME}.plist" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.plist"
@@ -101,45 +101,29 @@ jobs:
           cp "$WORK/DEBIAN/postrm" "$WORK/ctl/postrm"
           ( cd "$WORK/ctl" && tar -czf "$DEBROOT/control.tar.gz" ./control ./postinst ./postrm )
           ( cd "$WORK" && tar -czf "$DEBROOT/data.tar.gz" --exclude=DEBIAN --exclude=ctl . )
-          mkdir -p "$DEBROOT/debout"
-          printf '2.0\n' > "$DEBROOT/debout/debian-binary"
-          cp "$DEBROOT/control.tar.gz" "$DEBROOT/debout/"
-          cp "$DEBROOT/data.tar.gz" "$DEBROOT/debout/"
-          ( cd "$DEBROOT/debout" && ar rcs "$DEBROOT/$PKG" debian-binary control.tar.gz data.tar.gz )
+          python3 "Scripts/makedeb.py" "$DEBROOT/$PKG" "$DEBROOT/control.tar.gz" "$DEBROOT/data.tar.gz"
           echo "=== deb built ==="
           ls -la "$DEBROOT/$PKG"
           echo "$PKG" > "$DEBROOT/deb_name.txt"
 
       - name: Verify deb structure
         run: |
-          set -uo pipefail
-          {
-            echo "=== verify_report ==="
-            PKG=$(cat deb_name.txt)
-            echo "PKG=$PKG"
-            pwd
-            ls -la
-            echo "--- ar t ---"
-            ar t "$PKG" 2>&1
-            echo "--- file ---"
-            file "$PKG" 2>&1
-            XDIR=$(mktemp -d)
-            ( cd "$XDIR" && ar x "$OLDPWD/$PKG" 2>&1 && ls -la )
-            echo "--- control.tar.gz ---"
-            tar tzf control.tar.gz 2>&1
-            echo "--- data.tar.gz (substrate only) ---"
-            tar tzf data.tar.gz 2>&1 | grep -i 'MobileSubstrate'
-          } > verify_report.txt 2>&1
-          cat verify_report.txt
+          set -euo pipefail
           PKG=$(cat deb_name.txt)
-          if ! ar t "$PKG" 2>/dev/null | grep -qx debian-binary; then
-            echo "VERIFY_FAIL: debian-binary member missing"; exit 1
+          echo "PKG=$PKG"
+          echo "--- members ---"
+          members=$(ar t "$PKG" 2>&1)
+          echo "$members"
+          for m in debian-binary control.tar.gz data.tar.gz; do
+            if ! echo "$members" | grep -qx "$m"; then
+              echo "FATAL: member missing: $m"; exit 1
+            fi
+          done
+          if ! tar tzf control.tar.gz | grep -qE '(^|/)control$'; then
+            echo "FATAL: control not at root"; exit 1
           fi
-          if ! tar tzf control.tar.gz 2>/dev/null | grep -qE '(^|/)control$'; then
-            echo "VERIFY_FAIL: control not at root"; exit 1
-          fi
-          if ! tar tzf data.tar.gz 2>/dev/null | grep -q 'MobileSubstrate/DynamicLibraries/CalculatorPro.dylib'; then
-            echo "VERIFY_FAIL: dylib missing"; exit 1
+          if ! tar tzf data.tar.gz | grep -q 'MobileSubstrate/DynamicLibraries/CalculatorPro.dylib'; then
+            echo "FATAL: dylib missing"; exit 1
           fi
           echo "VERIFY_PASS"
 
@@ -152,5 +136,4 @@ jobs:
           path: |
             *.deb
             deb_name.txt
-            verify_report.txt
             *.dylib
