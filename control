@@ -1,0 +1,10 @@
+Package: com.wacljcr.calculatorpro
+Name: CalculatorPro
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Description: 计算器增强：工程计算、历史记录、左滑备注、长按复制
+Maintainer: wacljcr
+Author: wacljcr
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000), ellekit
+Installed-Size: 128
