@@ -3,13 +3,16 @@
 
 macOS `/usr/bin/ar` stores long member names via a GNU name table, emitting
 `#1/20` instead of `debian-binary`. Debian requires literal names, so we build
-the ar container by hand: a 60-byte header per member, in the exact order
-debian-binary, control.tar.gz, data.tar.gz.
+the ar container by hand: the 8-byte global magic `!<arch>\n`, then a 60-byte
+header per member, in the exact order debian-binary, control.tar.gz,
+data.tar.gz.
 
 Usage: makedeb.py <output.deb> <control.tar.gz> <data.tar.gz>
 """
 import os
 import sys
+
+AR_MAGIC = b"!<arch>\n"
 
 
 def ar_hdr(name: str, size: int) -> bytes:
@@ -42,6 +45,7 @@ def main() -> int:
             return 1
 
     with open(out, "wb") as f:
+        f.write(AR_MAGIC)
         for name, payload in members:
             f.write(ar_hdr(name, len(payload)))
             f.write(payload)
