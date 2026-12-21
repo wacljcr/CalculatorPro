@@ -88,7 +88,7 @@ static id       _currentModel;
 
 + (NSString *)displayString {
     id dv = nil;
-    if (_currentModel && [_currentModel respondsToSelector:@selector(displayValue)))
+    if (_currentModel && [_currentModel respondsToSelector:@selector(displayValue)])
         dv = [_currentModel displayValue];
     if (!dv && _currentModel) dv = [_currentModel valueForKey:@"displayValue"];
     if (dv && [dv respondsToSelector:@selector(formattedValue)])
