@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <math.h>
 #import "TweakCore.h"
+#import "TweakPrivate.h"
 
 static NSString *const kSciDefs[] = {
     @"sin", @"cos", @"tan", @"ln",
