@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import <math.h>
 #import "TweakCore.h"
+#import "TweakPrivate.h"
 
 NSString *cpBtnID(id button) {
     if (!button) return nil;
@@ -32,7 +33,7 @@ UIView *cpFindDisplayViewInView(UIView *view) {
 NSString *cpTextOfView(UIView *v) {
     if (!v) return nil;
     if ([v isKindOfClass:[UILabel class]]) {
-        return [(UILabel *)v text] ?: [(UILabel *)v attributedText.string];
+        return [(UILabel *)v text] ?: [[(UILabel *)v attributedText] string];
     }
     if ([v isKindOfClass:[UIButton class]]) return [(UIButton *)v titleForState:UIControlStateNormal];
     if ([v respondsToSelector:@selector(accessibilityStringValue)]) {
