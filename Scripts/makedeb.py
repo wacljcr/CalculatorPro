@@ -5,7 +5,8 @@ macOS `/usr/bin/ar` stores long member names via a GNU name table, emitting
 `#1/20` instead of `debian-binary`. Debian requires literal names, so we build
 the ar container by hand: the 8-byte global magic `!<arch>\n`, then a 60-byte
 header per member, in the exact order debian-binary, control.tar.gz,
-data.tar.gz.
+data.tar.gz. Odd-length members are padded to the next even offset per the ar
+spec (otherwise the next header lands one byte off and parsers see garbage).
 
 Usage: makedeb.py <output.deb> <control.tar.gz> <data.tar.gz>
 """
@@ -49,11 +50,12 @@ def main() -> int:
         for name, payload in members:
             f.write(ar_hdr(name, len(payload)))
             f.write(payload)
-        f.write(b"\x00" * 8)  # keep the file size even
+            if len(payload) % 2:          # ar spec: pad odd members to even
+                f.write(b"\x0A")
 
     print("wrote", out, os.path.getsize(out), "bytes")
-    for name, _ in members:
-        print("  member:", name)
+    for name, payload in members:
+        print("  member:", name, len(payload), "bytes")
     return 0
 
 
