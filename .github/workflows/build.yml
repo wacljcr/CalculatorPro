@@ -1,0 +1,122 @@
+# CalculatorPro 构建：FAT arm64+arm64e → ldid 签名 → deb
+# 计算器是 arm64e 单切片系统 App，dylib 必须真 arm64e（本地 iSH 编不出 new ABI）
+name: Build CalculatorPro
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+env:
+  TWEAK_NAME: "CalculatorPro"
+  PACKAGE_ID: "com.wacljcr.calculatorpro"
+  VERSION: "1.0.0"
+  MIN_IOS: "16.0"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ldid
+        run: brew install ldid || true
+
+      - name: Show toolchain
+        run: |
+          xcrun --sdk iphoneos clang --version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Compile tweak (arm64 + arm64e)
+        run: |
+          set -euo pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          for ARCH in arm64 arm64e; do
+            echo "== compiling $ARCH =="
+            xcrun -sdk iphoneos clang \
+              -arch $ARCH \
+              -isysroot "$SDK" \
+              -fobjc-arc \
+              -miphoneos-version-min=$MIN_IOS \
+              -I. -ISources \
+              -dynamiclib \
+              -Wl,-undefined,dynamic_lookup \
+              -Wno-arc-performSelector-leaks \
+              -Wno-incompatible-pointer-types \
+              -Wno-deprecated-declarations \
+              -framework UIKit -framework Foundation \
+              Sources/Tweak.m -o "${TWEAK_NAME}.${ARCH}.dylib"
+          done
+          lipo -create "${TWEAK_NAME}.arm64.dylib" "${TWEAK_NAME}.arm64e.dylib" -output "${TWEAK_NAME}.dylib"
+          echo "=== FAT check (MUST list arm64 AND arm64e) ==="
+          lipo -info "${TWEAK_NAME}.dylib"
+          lipo -info "${TWEAK_NAME}.dylib" | grep -q arm64e || { echo "FATAL: no arm64e slice"; exit 1; }
+
+      - name: Red line check (first responder)
+        run: |
+          set -euo pipefail
+          hits=$(strings "${TWEAK_NAME}.dylib" | grep -cE 'becomeFirstResponder|resignFirstResponder|canBecomeFirstResponder' || true)
+          echo "first_responder_hits=${hits}"
+          test "$hits" = "0" || { echo "FATAL: first-responder selectors present"; exit 1; }
+
+      - name: Sign binaries (each slice)
+        run: |
+          set -euo pipefail
+          for ARCH in arm64 arm64e; do
+            ldid -S "${TWEAK_NAME}.${ARCH}.dylib"
+          done
+          lipo -create "${TWEAK_NAME}.arm64.dylib" "${TWEAK_NAME}.arm64e.dylib" -output "${TWEAK_NAME}.dylib"
+          lipo -info "${TWEAK_NAME}.dylib"
+          echo "signed both slices"
+
+      - name: Package deb
+        run: |
+          set -euo pipefail
+          PKG="${PACKAGE_ID}_${VERSION}_iphoneos-arm64e.deb"
+          WORK=$(mktemp -d)
+          mkdir -p "$WORK/DEBIAN" \
+                   "$WORK/Library/MobileSubstrate/DynamicLibraries"
+          printf 'Package: %s\nName: %s\nVersion: %s\nArchitecture: iphoneos-arm64e\nDepends: mobilesubstrate, ellekit\nMaintainer: wacljcr\nDescription: calculator pro tweak\nInstalled-Size: 128\nSection: Tweaks\n' \
+            "$PACKAGE_ID" "$TWEAK_NAME" "$VERSION" > "$WORK/DEBIAN/control"
+          cp "${TWEAK_NAME}.dylib" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.dylib"
+          cp "${TWEAK_NAME}.plist" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.plist"
+          printf '#!/bin/sh\nexit 0\n' > "$WORK/DEBIAN/postinst"
+          printf '#!/bin/sh\nexit 0\n' > "$WORK/DEBIAN/postrm"
+          chmod 0755 "$WORK/DEBIAN/postinst" "$WORK/DEBIAN/postrm"
+          mkdir -p "$WORK/ctl"
+          cp "$WORK/DEBIAN/control" "$WORK/ctl/control"
+          cp "$WORK/DEBIAN/postinst" "$WORK/ctl/postinst"
+          cp "$WORK/DEBIAN/postrm" "$WORK/ctl/postrm"
+          ( cd "$WORK/ctl" && tar -czf ../../control.tar.gz ./control ./postinst ./postrm )
+          ( cd "$WORK" && tar -czf ../data.tar.gz --exclude=DEBIAN --exclude=ctl . )
+          cd -
+          mkdir -p debout
+          printf '2.0\n' > debout/debian-binary
+          cp control.tar.gz debout/
+          cp data.tar.gz debout/
+          ( cd debout && ar rcs "../$PKG" debian-binary control.tar.gz data.tar.gz )
+          echo "=== deb built ==="
+          ls -la "$PKG"
+          ar t "$PKG"
+          echo "$PKG" > deb_name.txt
+
+      - name: Verify deb structure
+        run: |
+          set -euo pipefail
+          PKG=$(cat deb_name.txt)
+          members=$(ar t "$PKG")
+          echo "$members"
+          test "$members" = "$(printf 'debian-binary\ncontrol.tar.gz\ndata.tar.gz')" || { echo "FATAL: bad ar members"; exit 1; }
+          tar tzf control.tar.gz | grep -q './control' || { echo "FATAL: control not at root"; exit 1; }
+          tar tzf data.tar.gz | grep -q 'Library/MobileSubstrate/DynamicLibraries/CalculatorPro.dylib' || { echo "FATAL: dylib missing"; exit 1; }
+          echo "deb structure OK"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CalculatorPro-deb
+          path: |
+            *.deb
+            deb_name.txt
+            *.dylib
