@@ -32,21 +32,31 @@ jobs:
         run: |
           set -euo pipefail
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          SOURCES="Sources/TweakCore.m Sources/TweakHistory.m Sources/TweakUI.m Sources/TweakHook.m"
           for ARCH in arm64 arm64e; do
             echo "== compiling $ARCH =="
+            for F in $SOURCES; do
+              BASE=$(basename "$F" .m)
+              xcrun -sdk iphoneos clang \
+                -arch $ARCH \
+                -isysroot "$SDK" \
+                -fobjc-arc \
+                -miphoneos-version-min=$MIN_IOS \
+                -I. -ISources \
+                -Wno-arc-performSelector-leaks \
+                -Wno-incompatible-pointer-types \
+                -Wno-deprecated-declarations \
+                -c "$F" -o "$BASE.$ARCH.o"
+            done
             xcrun -sdk iphoneos clang \
               -arch $ARCH \
               -isysroot "$SDK" \
-              -fobjc-arc \
-              -miphoneos-version-min=$MIN_IOS \
-              -I. -ISources \
               -dynamiclib \
               -Wl,-undefined,dynamic_lookup \
-              -Wno-arc-performSelector-leaks \
-              -Wno-incompatible-pointer-types \
-              -Wno-deprecated-declarations \
+              -miphoneos-version-min=$MIN_IOS \
               -framework UIKit -framework Foundation \
-              Sources/Tweak.m -o "${TWEAK_NAME}.${ARCH}.dylib"
+              $(ls Tweak*.${ARCH}.o) \
+              -o "${TWEAK_NAME}.${ARCH}.dylib"
           done
           lipo -create "${TWEAK_NAME}.arm64.dylib" "${TWEAK_NAME}.arm64e.dylib" -output "${TWEAK_NAME}.dylib"
           echo "=== FAT check (MUST list arm64 AND arm64e) ==="
