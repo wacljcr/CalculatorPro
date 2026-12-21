@@ -107,22 +107,23 @@ jobs:
           echo "$PKG" > "$DEBROOT/deb_name.txt"
 
       - name: Verify deb structure
+        # NOTE: no pipefail here — `tar tzf | grep -q` closes the pipe early,
+        # tar gets SIGPIPE(141) and pipefail would mis-report the pipeline as failed.
         run: |
-          set -euo pipefail
+          set -eu
           PKG=$(cat deb_name.txt)
           echo "PKG=$PKG"
-          echo "--- members ---"
-          members=$(ar t "$PKG" 2>&1)
+          members=$(ar t "$PKG" 2>&1 || true)
           echo "$members"
           for m in debian-binary control.tar.gz data.tar.gz; do
             if ! echo "$members" | grep -qx "$m"; then
               echo "FATAL: member missing: $m"; exit 1
             fi
           done
-          if ! tar tzf control.tar.gz | grep -qE '(^|/)control$'; then
+          if ! tar tzf control.tar.gz 2>/dev/null | grep -qE '(^|/)control$'; then
             echo "FATAL: control not at root"; exit 1
           fi
-          if ! tar tzf data.tar.gz | grep -q 'MobileSubstrate/DynamicLibraries/CalculatorPro.dylib'; then
+          if ! tar tzf data.tar.gz 2>/dev/null | grep -q 'MobileSubstrate/DynamicLibraries/CalculatorPro.dylib'; then
             echo "FATAL: dylib missing"; exit 1
           fi
           echo "VERIFY_PASS"
