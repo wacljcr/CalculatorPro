@@ -55,11 +55,49 @@ NSString *cpTextOfView(UIView *v) {
     return nil;
 }
 
+#pragma mark - model 缓存（取自 buttonPressed: 的实例，最可靠）
+
+static id _cachedModel = nil;
+
+void cpSetModel(id m) {
+    if (m) _cachedModel = m;
+}
+
+id cpModel(void) {
+    return _cachedModel;
+}
+
+// 三级解析：hook 缓存 → respondsToSelector(model) → KVC（异常吞掉）
+id cpResolveModel(id controller) {
+    if (_cachedModel) return _cachedModel;
+    if (controller) {
+        if ([controller respondsToSelector:@selector(model)]) {
+            id m = [controller model];
+            if (m) { _cachedModel = m; return m; }
+        }
+        if ([controller respondsToSelector:@selector(calculatorModel)]) {
+            id m = [controller calculatorModel];
+            if (m) { _cachedModel = m; return m; }
+        }
+        @try {
+            id m = [controller valueForKey:@"model"];
+            if (m) { _cachedModel = m; return m; }
+        } @catch (NSException *e) {
+            // 计算器 controller 没有 KVC 兼容的 model 键 —— 正常，不崩
+        }
+    }
+    return nil;
+}
+
 double cpCurrentValue(id model) {
+    id m = model ?: cpModel();
     id dv = nil;
-    if (model && [model respondsToSelector:@selector(displayValue)])
-        dv = [model displayValue];
-    if (!dv && model) dv = [model valueForKey:@"displayValue"];
+    if (m && [m respondsToSelector:@selector(displayValue)])
+        dv = [m displayValue];
+    if (!dv && m) {
+        @try { dv = [m valueForKey:@"displayValue"]; }
+        @catch (NSException *e) { dv = nil; }
+    }
     if (dv && [dv respondsToSelector:@selector(doubleValue)])
         return [dv doubleValue];
     if (dv && [dv respondsToSelector:@selector(stringValue)])
