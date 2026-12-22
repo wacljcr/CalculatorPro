@@ -10,7 +10,7 @@ on:
 env:
   TWEAK_NAME: "CalculatorPro"
   PACKAGE_ID: "com.wacljcr.calculatorpro"
-  VERSION: "1.0.0"
+  VERSION: "1.0.1"
   MIN_IOS: "16.0"
 
 jobs:
