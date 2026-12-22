@@ -3,11 +3,14 @@
 #import <string.h>
 #import "TweakCore.h"
 
+extern void cpSetModel(id m);
+
 static void (*orig_model_buttonPressed)(id, SEL, id) = NULL;
 static void (*orig_ctrl_viewDidLoad)(id, SEL) = NULL;
 static void (*orig_ctrl_viewDidAppear)(id, SEL, BOOL) = NULL;
 
 static void model_buttonPressed(id self, SEL _cmd, id button) {
+    cpSetModel(self);   // 缓存真实 model 实例（不依赖 KVC，避免 NSUnknownKeyException）
     CalculatorProManager *mgr = [CalculatorProManager shared];
     NSString *bid = cpBtnID(button);
     if (!mgr.programmaticInput && bid) {
