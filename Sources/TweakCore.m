@@ -67,16 +67,12 @@ id cpModel(void) {
     return _cachedModel;
 }
 
-// 三级解析：hook 缓存 → respondsToSelector(model) → KVC（异常吞掉）
+// 解析：hook 缓存 → respondsToSelector(model) → KVC（异常吞掉）
 id cpResolveModel(id controller) {
     if (_cachedModel) return _cachedModel;
     if (controller) {
         if ([controller respondsToSelector:@selector(model)]) {
             id m = [controller model];
-            if (m) { _cachedModel = m; return m; }
-        }
-        if ([controller respondsToSelector:@selector(calculatorModel)]) {
-            id m = [controller calculatorModel];
             if (m) { _cachedModel = m; return m; }
         }
         @try {
