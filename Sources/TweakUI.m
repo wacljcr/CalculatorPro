@@ -3,6 +3,9 @@
 #import "TweakCore.h"
 #import "TweakPrivate.h"
 
+extern id  cpModel(void);
+extern id  cpResolveModel(id controller);
+
 static NSString *const kSciDefs[] = {
     @"sin", @"cos", @"tan", @"ln",
     @"log", @"√",   @"x²",  @"x³",
@@ -28,12 +31,17 @@ static UIView  *_sciPanel;
 static BOOL     _sciVisible;
 static id       _currentModel;
 
++ (id)activeModel {
+    id m = cpModel();
+    if (m) { _currentModel = m; return m; }
+    return _currentModel;
+}
+
 + (void)setupInController:(id)controller {
     UIView *root = [controller view];
     if (!root) return;
-    _currentModel = [controller valueForKey:@"model"];
-    if (!_currentModel && [controller respondsToSelector:@selector(model)])
-        _currentModel = [controller model];
+    // 绝不对未知对象直接 valueForKey —— 用安全解析
+    _currentModel = cpResolveModel(controller);
 
     if (!_histBtn) {
         _histBtn = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -88,10 +96,14 @@ static id       _currentModel;
 }
 
 + (NSString *)displayString {
+    id m = [self activeModel];
     id dv = nil;
-    if (_currentModel && [_currentModel respondsToSelector:@selector(displayValue)])
-        dv = [_currentModel displayValue];
-    if (!dv && _currentModel) dv = [_currentModel valueForKey:@"displayValue"];
+    if (m && [m respondsToSelector:@selector(displayValue)])
+        dv = [m displayValue];
+    if (!dv && m) {
+        @try { dv = [m valueForKey:@"displayValue"]; }
+        @catch (NSException *e) { dv = nil; }
+    }
     if (dv && [dv respondsToSelector:@selector(formattedValue)])
         return [dv formattedValue];
     if (dv && [dv respondsToSelector:@selector(stringValue)])
@@ -161,7 +173,8 @@ static id       _currentModel;
 }
 
 + (void)sciPressed:(UIButton *)b {
-    double v = cpCurrentValue(_currentModel);
+    id m = [self activeModel];
+    double v = cpCurrentValue(m);
     if (isnan(v)) v = 0;
     double r = v;
     NSString *name = kSciDefs[b.tag];
@@ -185,8 +198,9 @@ static id       _currentModel;
 }
 
 + (void)setDisplay:(double)value {
-    if (!_currentModel) return;
-    UIView *keypad = [self findKeypadFromModel:_currentModel];
+    id m = [self activeModel];
+    if (!m) { [self toastFallback:value]; return; }
+    UIView *keypad = [self findKeypadFromModel:m];
     if (!keypad) { [self toastFallback:value]; return; }
     NSString *s = [self formatValue:value];
     CalculatorProManager *mgr = [CalculatorProManager shared];
@@ -214,9 +228,10 @@ static id       _currentModel;
 }
 
 + (void)pressKey:(NSString *)key in:(UIView *)keypad {
+    id m = [self activeModel];
     UIButton *b = [self findButton:key in:keypad];
-    if (b && _currentModel && [_currentModel respondsToSelector:@selector(buttonPressed:)]) {
-        [_currentModel buttonPressed:b];
+    if (b && m && [m respondsToSelector:@selector(buttonPressed:)]) {
+        [m buttonPressed:b];
     } else if (b) {
         [b sendActionsForControlEvents:UIControlEventTouchUpInside];
     }
