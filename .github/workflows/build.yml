@@ -15,8 +15,8 @@ env:
 
 jobs:
   build:
-    # macos-13 (Intel) 队列最短，避开 macos-26-arm64 / macos-15 的排队超时
-    runs-on: macos-13
+    # macos-14 (Intel) —— 与并行的 macos-13 排队 run 竞争分配，先到先得
+    runs-on: macos-14
     steps:
       - name: Checkout
         uses: actions/checkout@v4
