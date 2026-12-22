@@ -15,8 +15,8 @@ env:
 
 jobs:
   build:
-    # macos-15 (Intel) 与 arm64 队列独立，避开 macos-26-arm64 的排队超时
-    runs-on: macos-15
+    # macos-13 (Intel) 队列最短，避开 macos-26-arm64 / macos-15 的排队超时
+    runs-on: macos-13
     steps:
       - name: Checkout
         uses: actions/checkout@v4
