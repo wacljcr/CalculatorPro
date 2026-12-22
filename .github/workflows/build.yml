@@ -15,8 +15,8 @@ env:
 
 jobs:
   build:
-    # macos-14 (Intel) —— 与并行的 macos-13 排队 run 竞争分配，先到先得
-    runs-on: macos-14
+    # macos-15 (Intel) —— 已验证可用的镜像，与并行的 macos-13 run 竞争分配
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
